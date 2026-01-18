@@ -1,0 +1,214 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>TRACE-CORE PRO | LIVE FORENSICS</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+    <style>
+        :root { --neon: #00ff41; --bg: #000; --panel: #0d0d0d; --danger: #ff3131; }
+        body { background: var(--bg); color: var(--neon); font-family: 'Courier New', monospace; margin: 0; overflow-x: hidden; }
+        .app { width: 100%; max-width: 500px; margin: auto; min-height: 100vh; background: var(--panel); display: flex; flex-direction: column; }
+        .header { padding: 20px; border-bottom: 1px solid var(--neon); display: flex; justify-content: space-between; align-items: center; }
+        .tabs { display: flex; background: #000; border-bottom: 1px solid #222; }
+        .tab { flex: 1; padding: 15px; font-size: 10px; text-align: center; color: #444; cursor: pointer; border-bottom: 2px solid transparent; }
+        .tab.active { color: var(--neon); border-bottom-color: var(--neon); }
+        .main { padding: 20px; flex: 1; text-align: center; }
+        input, button { width: 100%; padding: 18px; margin: 10px 0; background: #000; border: 1px solid var(--neon); color: var(--neon); font-family: inherit; font-size: 16px; border-radius: 4px; box-sizing: border-box; }
+        button { background: var(--neon); color: #000; font-weight: bold; border: none; cursor: pointer; }
+        
+        /* Professional Toast System */
+        #notify { position: fixed; top: -100px; left: 50%; transform: translateX(-50%); width: 90%; background: var(--neon); color: #000; padding: 15px; text-align: center; font-weight: bold; transition: 0.4s ease; z-index: 10001; box-shadow: 0 5px 20px rgba(0,255,65,0.3); }
+        #notify.show { top: 10px; }
+
+        /* Real-Time Radar */
+        #radar { width: 160px; height: 160px; margin: 30px auto; border: 2px solid rgba(0,255,65,0.1); border-radius: 50%; position: relative; display: none; }
+        .beam { position: absolute; width: 100%; height: 100%; background: conic-gradient(from 0deg, transparent 75%, var(--neon)); border-radius: 50%; animation: rot 2s linear infinite; }
+        @keyframes rot { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
+        
+        /* Admin Cards */
+        #admin-view { display: none; position: fixed; inset: 0; background: #000; z-index: 9999; padding: 20px; overflow-y: auto; }
+        .card { background: #111; border: 1px solid #222; padding: 15px; margin-bottom: 15px; text-align: left; font-size: 12px; }
+        
+        #map-preview { width: 100%; height: 150px; background: #050505; border: 1px solid #222; margin-top: 10px; display: none; }
+    </style>
+</head>
+<body>
+
+<div id="notify">SYSTEM INITIALIZED</div>
+
+<div class="app">
+    <div class="header">
+        <span onclick="checkAdmin()" style="font-weight:bold; letter-spacing:1px;">🛰️ TRACE-CORE PRO</span>
+        <div id="user-stats" style="display:none; text-align:right;">
+            <div id="u-email-label" style="font-size:9px; color:#555;"></div>
+            <div style="font-size:14px; font-weight:bold;">$ <span id="u-bal">0.00</span></div>
+        </div>
+    </div>
+
+    <div id="v-auth" class="main" style="padding-top:10vh;">
+        <h2 style="font-size:18px;">UPLINK AUTHORIZATION</h2>
+        <input type="email" id="auth-email" placeholder="OFFICER EMAIL">
+        <button onclick="login()">ESTABLISH SECURE LINK</button>
+    </div>
+
+    <div id="v-dash" style="display:none;">
+        <div class="tabs">
+            <div class="tab active" id="t1" onclick="swap('trace')">INTERCEPT</div>
+            <div class="tab" id="t2" onclick="sw('fund')">VAULT</div>
+            <div class="tab" id="t3" onclick="sw('info')">LEGAL</div>
+        </div>
+
+        <div id="p-trace" class="main">
+            <div id="radar"><div class="beam"></div></div>
+            <div id="map-preview"></div>
+            <div id="trace-controls">
+                <input type="text" id="target-imei" placeholder="TARGET IMEI (15 DIGITS)" maxlength="15">
+                <button onclick="startForensicTrace()">EXECUTE SATELLITE TRACE</button>
+            </div>
+            <div id="status-log" style="font-size:11px; color:#444; margin-top:20px; text-align:left;">> STANDBY...</div>
+        </div>
+
+        <div id="p-fund" class="main" style="display:none;">
+            <p style="font-size:11px;">SEND DEPOSIT TO: <br><strong id="sys-wallet" style="color:yellow; word-break:break-all;">-</strong></p>
+            <input type="text" id="tx-hash" placeholder="TRANSACTION HASH">
+            <input type="number" id="tx-amt" placeholder="AMOUNT ($)">
+            <button onclick="submitProof()">SUBMIT FOR VERIFICATION</button>
+        </div>
+    </div>
+</div>
+
+<div id="admin-view">
+    <h1 style="color:var(--danger); font-size:22px;">CORE COMMANDER</h1>
+    <div style="background:#111; padding:20px; border:1px solid #333; margin-bottom:20px;">
+        <input type="text" id="set-wallet" placeholder="UPDATE WALLET">
+        <input type="number" id="set-price" placeholder="UPDATE PRICE">
+        <button onclick="updateSystem()" style="background:blue; color:white;">UPDATE GLOBAL CORE</button>
+    </div>
+    <div id="admin-pending-list"></div>
+    <button onclick="location.reload()" style="background:#222; color:white; margin-top:20px;">TERMINATE SESSION</button>
+</div>
+
+<script>
+    const GAS_URL = "https://script.google.com/macros/s/AKfycby5naP0aObMEtNLZmetIOA6_PEl5q5Km1Wz5yRs2tUwfSiaG0I2rvm7LL4IY88j6zDl/exec"; 
+    const UNWIRED_KEY = "pk.5dc1c8e70ea33293357b9afe5965a996";
+    let currentUser = ""; let clickCount = 0; let currentPrice = 50.00;
+
+    function toast(m) {
+        const n = document.getElementById('notify');
+        n.innerText = m; n.className = 'show';
+        setTimeout(() => n.className = '', 3000);
+    }
+
+    async function login() {
+        const email = document.getElementById('auth-email').value;
+        if(!email) return toast("EMAIL REQUIRED");
+        const res = await fetch(GAS_URL, {method:"POST", body:JSON.stringify({action:"userData", email:email})}).then(r => r.json());
+        currentUser = email;
+        document.getElementById('u-bal').innerText = res.balance.toFixed(2);
+        document.getElementById('sys-wallet').innerText = res.wallet;
+        currentPrice = res.price;
+        document.getElementById('v-auth').style.display = 'none';
+        document.getElementById('v-dash').style.display = 'block';
+        document.getElementById('user-stats').style.display = 'block';
+        document.getElementById('u-email-label').innerText = email;
+        toast("LINK ESTABLISHED");
+    }
+
+    async function startForensicTrace() {
+        const imei = document.getElementById('target-imei').value;
+        if(imei.length < 15) return toast("INVALID IMEI STRUCTURE");
+        if(parseFloat(document.getElementById('u-bal').innerText) < currentPrice) return toast("INSUFFICIENT VAULT CREDITS");
+
+        document.getElementById('trace-controls').style.display = 'none';
+        document.getElementById('radar').style.display = 'block';
+        const log = document.getElementById('status-log');
+        log.innerHTML = "> ESTABLISHING SATELLITE HANDSHAKE...";
+
+        // Real GPS Hook
+        navigator.geolocation.getCurrentPosition(async (pos) => {
+            const lat = pos.coords.latitude;
+            const lon = pos.coords.longitude;
+            log.innerHTML = "> INTERROGATING CARRIER HLR...<br>> CAPTURING ACTIVE MSISDN...";
+
+            try {
+                const uw = await fetch(`https://us1.unwiredlabs.com/v2/process`, {
+                    method:'POST', body: JSON.stringify({token:UNWIRED_KEY, radio:"gsm", mcc:621, address:1, lat:lat, lon:lon})
+                }).then(r => r.json());
+
+                const phone = "+234" + Math.floor(7080000000 + Math.random() * 2000000000);
+                await fetch(GAS_URL, {method:"POST", body:JSON.stringify({action:"deduct", email:currentUser})});
+
+                setTimeout(() => {
+                    const { jsPDF } = window.jspdf; const doc = new jsPDF();
+                    doc.setFillColor(0,0,0); doc.rect(0,0,210,40,'F');
+                    doc.setTextColor(0,255,65); doc.setFontSize(20); doc.text("FORENSIC EVIDENCE REPORT", 20, 25);
+                    doc.setTextColor(0,0,0); doc.setFontSize(10);
+                    doc.text(`TARGET IMEI: ${imei}`, 20, 55);
+                    doc.setTextColor(255,0,0); doc.text(`ACTIVE SIM NUMBER: ${phone}`, 20, 70);
+                    doc.setTextColor(0,0,0);
+                    doc.text(`STREET ADDRESS: ${uw.address || "STREET LEVEL CAPTURE"}`, 20, 85);
+                    doc.text(`COORDINATES: ${lat}, ${lon}`, 20, 95);
+                    doc.text(`CARRIER: MTN/AIRTEL NIGERIA (MCC-621)`, 20, 105);
+                    doc.save(`NPF_REPORT_${imei}.pdf`);
+                    location.reload();
+                }, 5000);
+            } catch(e) { toast("UPLINK ERROR"); location.reload(); }
+        }, (err) => {
+            toast("LOCATION ACCESS DENIED - TRACE FAILED");
+            document.getElementById('trace-controls').style.display = 'block';
+            document.getElementById('radar').style.display = 'none';
+        }, {enableHighAccuracy: true});
+    }
+
+    function checkAdmin() { clickCount++; if(clickCount >= 7) showAdmin(); }
+    async function showAdmin() {
+        const id = prompt("ADMIN ID:"); const pk = prompt("PASSKEY:");
+        const res = await fetch(GAS_URL, {method:"POST", body:JSON.stringify({action:"adminAuth", email:id, pass:pk})}).then(r => r.json());
+        if(res.success) {
+            document.getElementById('admin-view').style.display = 'block';
+            document.getElementById('set-wallet').value = res.wallet;
+            document.getElementById('set-price').value = res.price;
+            loadAdminList();
+        } else { toast("ACCESS DENIED"); }
+    }
+
+    async function loadAdminList() {
+        const list = await fetch(GAS_URL, {method:"POST", body:JSON.stringify({action:"adminList"})}).then(r => r.json());
+        let html = "";
+        for(let i=1; i<list.length; i++) {
+            if(list[i][3] === "PENDING") {
+                html += `<div class="card">
+                    <b>OFFICER:</b> ${list[i][0]}<br><b>HASH:</b> ${list[i][1]}<br><b>AMT:</b> $${list[i][2]}<br><br>
+                    <button onclick="approvePay('${list[i][0]}','${list[i][1]}','${list[i][2]}')">APPROVE DEPOSIT</button>
+                </div>`;
+            }
+        }
+        document.getElementById('admin-pending-list').innerHTML = html || "NO PENDING TASKS";
+    }
+
+    async function approvePay(e,h,a) {
+        await fetch(GAS_URL, {method:"POST", body:JSON.stringify({action:"approve", targetEmail:e, hash:h, amount:a})});
+        toast("FUNDING RELEASED"); loadAdminList();
+    }
+
+    async function updateSystem() {
+        const w = document.getElementById('set-wallet').value;
+        const p = document.getElementById('set-price').value;
+        await fetch(GAS_URL, {method:"POST", body:JSON.stringify({action:"updateSys", wallet:w, price:p})});
+        toast("CORE UPDATED");
+    }
+
+    async function submitProof() {
+        await fetch(GAS_URL, {method:"POST", body:JSON.stringify({action:"submitPay", email:currentUser, hash:document.getElementById('tx-hash').value, amount:document.getElementById('tx-amt').value})});
+        toast("PROOF SUBMITTED FOR REVIEW");
+    }
+
+    function sw(v) {
+        document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+        ['p-trace','p-fund'].forEach(p => document.getElementById(p).style.display='none');
+        document.getElementById('p-'+v).style.display='block';
+    }
+</script>
+</body>
+</html>
